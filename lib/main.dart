@@ -1,122 +1,293 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/intl.dart';
+import 'database/app_database.dart';
 
-void main() {
-  runApp(const MyApp());
+/// Initializes Flutter bindings, opens Hive storage, seeds data if needed, and runs the app.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Hive.initFlutter();
+  await AppDatabase.instance.init();
+  runApp(const BaristaBeanApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+/// Applies the Barista Bean coffee-shop theme across the application.
+class BaristaBeanApp extends StatelessWidget {
+  const BaristaBeanApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Barista Bean',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF4E2A0F),
+          surface: const Color(0xFFFAF6F0),
+        ),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const HomeShell(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+/// Main screen container with bottom tab navigation.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<HomeShell> createState() => _HomeShellState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _HomeShellState extends State<HomeShell> {
+  int _index = 0;
 
-  void _incrementCounter() {
+  @override
+  Widget build(BuildContext context) {
+    final tabs = [
+      const OrderPlannerTab(),
+      const Center(child: Text('Plans & Query tab coming next')),
+      const Center(child: Text('Menu CRUD tab coming next')),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Barista Bean'),
+        backgroundColor: const Color(0xFF4E2A0F),
+        foregroundColor: Colors.white,
+      ),
+      body: tabs[_index],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.shopping_bag_outlined),
+            label: 'Plan Order',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            label: 'Plans & Query',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.restaurant_menu_outlined),
+            label: 'Menu CRUD',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tab 1: Lets the user pick a date, set a daily budget target, pick menu items without going over budget, and save a plan.
+class OrderPlannerTab extends StatefulWidget {
+  const OrderPlannerTab({super.key});
+
+  @override
+  State<OrderPlannerTab> createState() => _OrderPlannerTabState();
+}
+
+class _OrderPlannerTabState extends State<OrderPlannerTab> {
+  final TextEditingController _budgetCtrl = TextEditingController(text: '20.00');
+  DateTime _selectedDate = DateTime.now();
+  List<FoodItem> _menu = [];
+  final Set<int> _selectedIds = {};
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMenu();
+  }
+
+  @override
+  void dispose() {
+    _budgetCtrl.dispose();
+    super.dispose();
+  }
+
+  /// Loads all menu items from Hive and refreshes the screen.
+  Future<void> _loadMenu() async {
+    final items = await AppDatabase.instance.getAllFoodItems();
+    if (!mounted) return;
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _menu = items;
+      _loading = false;
     });
+  }
+
+  /// Converts the dollar budget text box into integer cents (defaults to $20.00 if blank/invalid).
+  int get _targetCents {
+    final parsed = double.tryParse(_budgetCtrl.text.trim());
+    if (parsed == null || parsed < 0) return 2000;
+    return (parsed * 100).round();
+  }
+
+  /// Adds up the price in cents of all currently checked menu items.
+  int get _selectedTotalCents {
+    return _menu
+        .where((item) => item.id != null && _selectedIds.contains(item.id))
+        .fold<int>(0, (sum, item) => sum + item.priceCents);
+  }
+
+  /// Formats integer cents into a readable dollar string like "$17.70".
+  String _fmtCents(int cents) => '\$${(cents / 100).toStringAsFixed(2)}';
+
+  /// Formats a DateTime into "YYYY-MM-DD" for consistent saving and date lookup.
+  String _fmtDate(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
+
+  /// Opens a calendar date picker so the user can choose which day this order plan is for.
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+    );
+    if (picked != null) {
+      setState(() => _selectedDate = picked);
+    }
+  }
+
+  /// Checks or unchecks an item, blocking selection if adding it would exceed the daily budget target.
+  void _toggleItem(FoodItem item) {
+    final id = item.id;
+    if (id == null) return;
+
+    if (_selectedIds.contains(id)) {
+      setState(() => _selectedIds.remove(id));
+      return;
+    }
+
+    final nextTotal = _selectedTotalCents + item.priceCents;
+    if (nextTotal > _targetCents) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Cannot add ${item.name} (${_fmtCents(item.priceCents)}): '
+                'total would be ${_fmtCents(nextTotal)}, exceeding target ${_fmtCents(_targetCents)}.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _selectedIds.add(id));
+  }
+
+  /// Saves the selected items and target budget as an order plan for the chosen date.
+  Future<void> _savePlan() async {
+    final chosen = _menu
+        .where((item) => item.id != null && _selectedIds.contains(item.id))
+        .toList();
+    if (chosen.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select at least one item before saving.')),
+      );
+      return;
+    }
+
+    final dateStr = _fmtDate(_selectedDate);
+    await AppDatabase.instance.insertOrderPlan(
+      planDate: dateStr,
+      targetCents: _targetCents,
+      selectedItems: chosen,
+    );
+
+    if (!mounted) return;
+    setState(() => _selectedIds.clear());
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Order plan saved for $dateStr!')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final remainingCents = _targetCents - _selectedTotalCents;
+
+    return Column(
+      children: [
+        Card(
+          margin: const EdgeInsets.all(12),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _budgetCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Target Cost / Day (\$)',
+                          prefixText: '\$ ',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: _pickDate,
+                      icon: const Icon(Icons.calendar_today),
+                      label: Text(_fmtDate(_selectedDate)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Selected: ${_fmtCents(_selectedTotalCents)}'),
+                    Text(
+                      'Remaining: ${_fmtCents(remainingCents)}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: remainingCents < 0 ? Colors.red : Colors.green[800],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: _menu.length,
+            itemBuilder: (context, index) {
+              final item = _menu[index];
+              final checked = item.id != null && _selectedIds.contains(item.id);
+              return CheckboxListTile(
+                value: checked,
+                onChanged: (_) => _toggleItem(item),
+                title: Text(item.name),
+                subtitle: Text(item.category),
+                secondary: Text(_fmtCents(item.priceCents)),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _savePlan,
+              icon: const Icon(Icons.save),
+              label: Text('Save Order Plan (${_fmtCents(_selectedTotalCents)})'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

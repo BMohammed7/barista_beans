@@ -32,7 +32,7 @@ class BaristaBeanApp extends StatelessWidget {
   }
 }
 
-/// Main screen container with bottom tab navigation.
+/// Main screen container with bottom tab navigation for all three app sections.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -49,7 +49,7 @@ class _HomeShellState extends State<HomeShell> {
     final tabs = [
       const OrderPlannerTab(),
       const PlansQueryTab(),
-      const Center(child: Text('Menu CRUD tab coming next')),
+      const MenuManagerTab(),
     ];
 
     return Scaffold(

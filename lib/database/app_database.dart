@@ -1,7 +1,6 @@
 import 'package:hive_flutter/hive_flutter.dart';
 
-/// Stores a single menu item (coffee, tea, breakfast, lunch, or pastry).
-/// Price is stored in integer cents (for example, 350 = $3.50) to avoid decimal rounding errors[cite: 13].
+/// Represents a single menu item (drink, breakfast, lunch, or pastry) with its price stored in cents.
 class FoodItem {
   final int? id;
   final String name;
@@ -15,7 +14,7 @@ class FoodItem {
     required this.priceCents,
   });
 
-  /// Converts a FoodItem into a map so Hive can save it[cite: 13].
+  /// Converts a FoodItem into a map so it can be stored inside a Hive box.
   Map<String, dynamic> toMap() => {
     'id': id,
     'name': name,
@@ -23,7 +22,7 @@ class FoodItem {
     'price_cents': priceCents,
   };
 
-  /// Recreates a FoodItem object from a map stored in Hive[cite: 13].
+  /// Rebuilds a FoodItem instance from a map read back from Hive.
   factory FoodItem.fromMap(Map<dynamic, dynamic> map) => FoodItem(
     id: map['id'] as int?,
     name: map['name'] as String,
@@ -32,7 +31,7 @@ class FoodItem {
   );
 }
 
-/// Stores a saved daily order plan, its date, target budget, total cost, and chosen items[cite: 13].
+/// Represents a saved daily order plan for a specific date and budget target.
 class OrderPlan {
   final int? id;
   final String planDate;
@@ -49,7 +48,7 @@ class OrderPlan {
   });
 }
 
-/// Handles opening Hive boxes and performing read/write/update/delete operations[cite: 13].
+/// Manages Hive storage boxes for menu items and saved daily order plans.
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
@@ -57,7 +56,7 @@ class AppDatabase {
   late Box _foodBox;
   late Box _planBox;
 
-  /// Opens the food_items and order_plans Hive boxes and seeds 22 items on first run[cite: 13].
+  /// Opens Hive storage boxes and seeds 22 Barista Bean items on first run.
   Future<void> init() async {
     _foodBox = await Hive.openBox('food_items');
     _planBox = await Hive.openBox('order_plans');
@@ -67,7 +66,7 @@ class AppDatabase {
     }
   }
 
-  /// Adds 22 starter Barista Bean items when the menu box is empty[cite: 13].
+  /// Seeds 22 themed menu items when the food_items box is empty.
   Future<void> _seedMenuItems() async {
     final seedMenu = [
       ('House Espresso', 'Coffee', 350),
@@ -105,7 +104,7 @@ class AppDatabase {
     }
   }
 
-  /// Returns all menu items sorted by category and then by item name[cite: 13].
+  /// Returns all menu items sorted by category and name.
   Future<List<FoodItem>> getAllFoodItems() async {
     final items = _foodBox.values
         .map((e) => FoodItem.fromMap(Map<dynamic, dynamic>.from(e as Map)))
@@ -117,7 +116,7 @@ class AppDatabase {
     return items;
   }
 
-  /// Inserts a new food item and stores its generated key as its id[cite: 13].
+  /// Inserts a new food item and assigns its generated Hive key as id.
   Future<int> insertFoodItem(FoodItem item) async {
     final key = await _foodBox.add({});
     await _foodBox.put(key, {
@@ -129,18 +128,18 @@ class AppDatabase {
     return key;
   }
 
-  /// Updates an existing food item in Hive[cite: 13].
+  /// Updates an existing food item in Hive.
   Future<void> updateFoodItem(FoodItem item) async {
     if (item.id == null) return;
     await _foodBox.put(item.id, item.toMap());
   }
 
-  /// Deletes a food item by its id[cite: 13].
+  /// Deletes a food item by its id.
   Future<void> deleteFoodItem(int id) async {
     await _foodBox.delete(id);
   }
 
-  /// Saves a new order plan for a date, budget target, and selected items[cite: 13].
+  /// Saves a new order plan for a specific date and target budget.
   Future<int> insertOrderPlan({
     required String planDate,
     required int targetCents,
@@ -159,7 +158,7 @@ class AppDatabase {
     return key;
   }
 
-  /// Updates an existing saved order plan's date, budget target, and items[cite: 13].
+  /// Updates an existing order plan's date, target budget, and selected items.
   Future<void> updateOrderPlan({
     required int planId,
     required String planDate,
@@ -177,12 +176,12 @@ class AppDatabase {
     });
   }
 
-  /// Deletes a saved order plan by its id[cite: 13].
+  /// Deletes a saved order plan by id.
   Future<void> deleteOrderPlan(int planId) async {
     await _planBox.delete(planId);
   }
 
-  /// Converts a raw Hive map into an OrderPlan object with its items[cite: 13].
+  /// Converts a raw Hive map into an OrderPlan with its saved FoodItem list.
   OrderPlan _planFromMap(Map<dynamic, dynamic> map) {
     final rawItems = (map['items'] as List<dynamic>? ?? []);
     final items = rawItems
@@ -198,7 +197,7 @@ class AppDatabase {
     );
   }
 
-  /// Finds saved order plans matching a specific date (YYYY-MM-DD)[cite: 13].
+  /// Queries saved order plans matching a given date (YYYY-MM-DD).
   Future<List<OrderPlan>> getOrderPlansByDate(String planDate) async {
     final matches = _planBox.values
         .map((e) => _planFromMap(Map<dynamic, dynamic>.from(e as Map)))
@@ -208,7 +207,7 @@ class AppDatabase {
     return matches;
   }
 
-  /// Returns all saved order plans sorted from newest date to oldest date[cite: 13].
+  /// Returns all order plans sorted by date descending (YYYY-MM-DD DESC).
   Future<List<OrderPlan>> getAllOrderPlansDesc() async {
     final all = _planBox.values
         .map((e) => _planFromMap(Map<dynamic, dynamic>.from(e as Map)))

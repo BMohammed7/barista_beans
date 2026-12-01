@@ -1,4 +1,4 @@
-# barista_beans
+# Barista Beans
 
 A new Flutter project.
 

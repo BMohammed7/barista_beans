@@ -41,13 +41,14 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  // Tracks which bottom tab (0 = Plan Order, 1 = Plans & Query, 2 = Menu CRUD) is active
   int _index = 0;
 
   @override
   Widget build(BuildContext context) {
     final tabs = [
       const OrderPlannerTab(),
-      const Center(child: Text('Plans & Query tab coming next')),
+      const PlansQueryTab(),
       const Center(child: Text('Menu CRUD tab coming next')),
     ];
 
@@ -60,6 +61,7 @@ class _HomeShellState extends State<HomeShell> {
       body: tabs[_index],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
+        // Switches the active tab when the user taps a bottom navigation icon
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(

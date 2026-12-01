@@ -66,7 +66,7 @@ class AppDatabase {
     }
   }
 
-  /// Seeds 22 themed menu items when the food_items box is empty.
+  /// Adds 22 themed menu items when the food_items box is empty.
   Future<void> _seedMenuItems() async {
     final seedMenu = [
       ('House Espresso', 'Coffee', 350),
